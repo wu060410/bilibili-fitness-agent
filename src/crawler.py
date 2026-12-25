@@ -124,10 +124,20 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="爬取 B 站健身视频")
     parser.add_argument("--keyword", default="健身")
     parser.add_argument("--pages", type=int, default=3)
+    parser.add_argument(
+        "--merge", action="store_true",
+        help="增量合并进现有数据（默认整表覆盖、全量重建）",
+    )
     args = parser.parse_args()
 
-    from src.storage import save_videos
-
     rows = crawl(args.keyword, args.pages)
-    save_videos(rows)
-    print(f"爬取完成，共 {len(rows)} 条，已存入 data/videos.db 与 data/videos.csv")
+    if args.merge:
+        from src.storage import merge_videos
+
+        stats = merge_videos(rows, source=f"cli:{args.keyword}")
+        print(f"增量合并完成：{stats}，已更新 data/videos.db 与 data/videos.csv")
+    else:
+        from src.storage import save_videos
+
+        save_videos(rows)
+        print(f"爬取完成，共 {len(rows)} 条，已整表存入 data/videos.db 与 data/videos.csv")

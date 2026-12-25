@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import hmac
 import os
+import time
 
 import pandas as pd
 import streamlit as st
 
-from src import analysis, dashboard_charts, storage
+from src import analysis, dashboard_charts, refresh, storage
 from src.agent import chat
 
 
@@ -40,6 +41,7 @@ AGENT_ACCESS_PASSWORD = _get_secret("AGENT_ACCESS_PASSWORD") or os.getenv(
     "AGENT_ACCESS_PASSWORD"
 )
 AGENT_QUESTION_LIMIT = 10
+REFRESH_COOLDOWN_SECONDS = 300  # 实时更新冷却：每会话 5 分钟最多一次，防公开访问高频刷爬虫
 
 st.set_page_config(
     page_title="B 站健身视频分析仪表盘",
@@ -172,11 +174,13 @@ def load_data() -> pd.DataFrame:
 
 df_all = load_data()
 
+_hero_total_play = float(df_all["play"].sum()) if len(df_all) else 0
+_hero_median_play = float(df_all["play"].median()) if len(df_all) else 0
 st.markdown(
-    """
+    f"""
     <div class="hero-banner">
       <p class="hero-title">🏋️ B 站健身视频分析仪表盘</p>
-      <p class="hero-sub">110 条真实健身视频 · 总播放 1.11 亿 · 中位播放 21,827——
+      <p class="hero-sub">{len(df_all)} 条真实健身视频 · 总播放 {fmt_wan(_hero_total_play / 10000)} · 中位播放 {_hero_median_play:,.0f}——
       头部视频很猛，典型视频要看中位数。</p>
       <div class="hero-chips">
         <span class="chip">🕷️ 爬虫采集</span>
@@ -190,6 +194,48 @@ st.markdown(
 
 # ---------- 侧边栏筛选 ----------
 with st.sidebar:
+    st.markdown('<div class="filter-group">🔄 数据更新</div>', unsafe_allow_html=True)
+    _last_update = storage.last_update_time()
+    if _last_update:
+        st.caption(f"数据最后更新：{_last_update[:16].replace('T', ' ')}")
+    _refresh_result = st.session_state.pop("refresh_result", None)
+    if _refresh_result:
+        if _refresh_result.get("errors") and not _refresh_result.get("crawled"):
+            st.error(
+                "实时更新失败，已保留原有数据继续展示。"
+                + "；".join(_refresh_result["errors"])
+            )
+        else:
+            st.success(
+                f"更新完成：爬取 {_refresh_result['crawled']} 条，"
+                f"新增 {_refresh_result['added']} 条、刷新 {_refresh_result['updated']} 条，"
+                f"样本共 {_refresh_result['total']} 条。"
+            )
+            if _refresh_result.get("errors"):
+                st.warning("部分关键词未更新：" + "；".join(_refresh_result["errors"]))
+    _last_refresh_at = float(st.session_state.get("last_refresh_at", 0) or 0)
+    _cooldown_left = int(REFRESH_COOLDOWN_SECONDS - (time.time() - _last_refresh_at))
+    if st.button(
+        "🔄 实时更新数据",
+        key="refresh_data_button",
+        width="stretch",
+        disabled=_cooldown_left > 0,
+        help="按健身/练腿/练胸各 2 页重新爬取并增量合并（每会话 5 分钟最多一次）",
+    ):
+        st.session_state.last_refresh_at = time.time()
+        with st.spinner("正在爬取 B 站最新健身视频并合并……"):
+            try:
+                _result = refresh.refresh_default_data()
+            except Exception as exc:  # 兜底：失败保留旧数据
+                _result = {"crawled": 0, "added": 0, "updated": 0,
+                           "total": len(df_all), "errors": [str(exc)]}
+        st.session_state.refresh_result = _result
+        if _result.get("crawled"):
+            st.cache_data.clear()
+        st.rerun()
+    if _cooldown_left > 0:
+        st.caption(f"刚更新过，{_cooldown_left // 60 + 1} 分钟内可再次更新（防高频爬取）。")
+
     st.header("🔎 筛选训练")
     st.markdown('<div class="filter-group">🦵 练哪里</div>', unsafe_allow_html=True)
     parts = sorted(df_all["body_part"].dropna().unique().tolist())
@@ -463,7 +509,9 @@ with tab_agent:
                     f"\n\n[当前仪表盘筛选上下文：部位={','.join(selected_parts)}；"
                     f"UP主={','.join(selected_authors) if selected_authors else '全部'}；"
                     f"年份={year_range}；播放量区间={play_min_wan}-{play_max_wan}万；"
-                    f"筛选后视频数={len(df)}。请结合此上下文回答，数字以工具返回为准。]"
+                    f"筛选后视频数={len(df)}。注意播放量区间只是侧边栏筛选条件、"
+                    f"不是数据上限，排行是关键词采样样本内排行。请结合此上下文回答，"
+                    f"数字以工具返回为准。]"
                 )
                 with st.chat_message("user"):
                     st.write(question)

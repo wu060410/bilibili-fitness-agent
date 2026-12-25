@@ -24,6 +24,16 @@ SYSTEM_PROMPT = (
     "引用任何数字都必须来自工具结果；给出合计、占比等推导说法前，先核对它与"
     "对应分组的总和是否一致（例如某部位若干视频的播放合计不得超过该部位总播放），"
     "对不上就不要这样表述，改为只陈述工具直接返回的数字。"
+    "数据边界：数据集是按关键词（健身/练腿/练胸等）搜索采样得到的样本，"
+    "不是 B 站全站数据；所有排行、统计都是样本内结果，回答时要说明这一点，"
+    "不要把样本内第一说成全站第一。系统不存在播放量上限过滤，"
+    "仪表盘侧边栏的播放量区间只是用户筛选条件，不限制数据本身；"
+    "某条视频不在排行里通常是因为它不在样本内，不要归因于播放量上限、"
+    "筛选口径过期之类不存在的机制。用户问全站最火、最新、现在等"
+    "时效性问题时，先调用 crawl_videos 实时抓取相关关键词（结果会增量"
+    "合并进样本、不会覆盖原有数据），再基于合并后的样本分析，"
+    "并说明这仍是关键词采样样本、不能代表全站。爬取失败（412/429 "
+    "限流风控）时如实告知用户并改用已有数据，不要重试或绕过。"
     "回答用中文，简洁有条理，可以给出你的观察和结论。"
 )
 
@@ -32,7 +42,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "crawl_videos",
-            "description": "按关键词爬取 B 站健身视频并存入数据库，返回爬取条数",
+            "description": "按关键词实时爬取 B 站健身视频并按 bvid 增量合并进现有样本（新视频新增、已有视频刷新数据、不覆盖原有其他视频），返回 crawled/added/updated/total 合并统计。用户问全站最火/最新等时效性问题时先调用本工具再分析，并说明结果是关键词采样样本内排行、非全站排行；不存在播放量上限过滤",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -86,12 +96,23 @@ def _run_tool(name: str, args: dict) -> str:
         from src.crawler import crawl
 
         try:
-            rows = crawl(str(args.get("keyword", "健身"))[:30], max(1, min(int(args.get("pages", 3)), 10)))
-            storage.save_videos(rows)
-            return json.dumps({"crawled": len(rows)}, ensure_ascii=False)
-        except Exception as exc:  # 爬取失败时告知模型，改用已有/示例数据
+            keyword = str(args.get("keyword", "健身"))[:30]
+            rows = crawl(keyword, max(1, min(int(args.get("pages", 3)), 10)))
+            stats = storage.merge_videos(rows, source=f"agent:{keyword}")
             return json.dumps(
-                {"error": f"爬取失败：{exc}，将使用已有数据分析"}, ensure_ascii=False
+                {
+                    **stats,
+                    "note": "已增量合并进关键词采样样本；后续排行/统计为样本内结果，非全站排行",
+                },
+                ensure_ascii=False,
+            )
+        except Exception as exc:  # 限流/风控/网络失败：如实告知，不重试绕过，改用已有数据
+            return json.dumps(
+                {
+                    "error": f"爬取失败：{exc}。不要重试或绕过，请如实告知用户并使用已有样本数据分析",
+                    "total": int(len(storage.load_videos())),
+                },
+                ensure_ascii=False,
             )
     df = storage.load_videos()
     if name == "body_part_stats":

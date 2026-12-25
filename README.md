@@ -15,7 +15,8 @@
 ```bash
 pip install -r requirements.txt
 cp .env.example .env   # 填入你的 DEEPSEEK_API_KEY
-python -m src.crawler --keyword 健身 --pages 3
+python -m src.crawler --keyword 健身 --pages 3            # 整表覆盖（全量重建）
+python -m src.crawler --keyword 健身 --pages 2 --merge    # 增量合并进现有样本
 streamlit run app.py
 ```
 
@@ -33,8 +34,9 @@ bilibili-fitness-agent/
 ├── requirements.txt
 ├── .env.example        # DeepSeek API Key 配置示例
 ├── src/
-│   ├── crawler.py      # B 站爬虫
-│   ├── storage.py      # SQLite / CSV 存储
+│   ├── crawler.py      # B 站爬虫（--merge 增量合并，默认整表覆盖）
+│   ├── storage.py      # SQLite / CSV 存储（save_videos 全量 / merge_videos 按 bvid upsert）
+│   ├── refresh.py      # 实时更新：默认关键词爬取 + 增量合并
 │   ├── analysis.py     # 数据分析（部位分类、统计、词频）
 │   ├── charts.py       # Python 绘图
 │   └── agent.py        # DeepSeek Agent（工具定义 + 工具调用循环）
@@ -70,3 +72,9 @@ AGENT_ACCESS_PASSWORD = "请设置一个访问密码"
 ```
 
 仪表盘其他功能可直接阅览；Agent 标签页需输入访问密码解锁，密码用恒定时间比较校验，解锁状态只存当前会话，解锁后每会话最多提问 10 次（预设问题与自由输入都计数），达到上限后提示本地演示不限次数。访问密码只告诉老师，不要公开。本地运行时不设置 `AGENT_ACCESS_PASSWORD`（或在本地 `.env` 留空）即可直接提问、不限次数；本地也可设置该变量自测密码门。
+
+### 实时增量更新
+
+仪表盘侧边栏「🔄 实时更新数据」按钮按原采样口径（健身/练腿/练胸各 2 页）重新爬取，按 bvid 增量合并进现有样本：新视频新增、已有视频刷新播放/点赞等字段、原有其他视频保留，不再整表覆盖；合并后自动清缓存刷新 KPI/图表，并显示新增/刷新/总条数与数据最后更新时间（记入 `data/crawl_log.json`）。为防公开链接被高频刷爬虫，每会话 5 分钟最多更新一次；触发 B 站限流/风控（412/429）立即停止、不重试不绕过，失败保留旧数据继续展示。Agent 的 `crawl_videos` 工具同样走增量合并并返回合并统计，问「全站最火/最新」时先实时抓取再分析，并说明排行是关键词采样样本内排行、非全站排行（系统不存在播放量上限过滤，侧边栏播放量区间只是筛选条件）。
+
+注意：Streamlit Cloud 文件系统是临时的，云端点更新后合并的数据在应用重启/重新部署后可能回退到仓库里的 `data/` 版本；本地更新则持久保存在本地 `data/`。B 站也可能对云端 IP 风控导致更新失败，这不影响已有数据展示，本地演示更新更可靠。
