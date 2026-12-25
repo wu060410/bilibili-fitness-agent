@@ -12,7 +12,7 @@
 - 筛选联动验证：仅选「腿」时 KPI 变为 34 条 / 总播放 2,480.6 万 / 中位播放 1,020；播放量下限拉满时为空结果，KPI 归零并显示友好提示，无异常
 - Agent 无 Key 验证：预设问题按钮可点，返回「还没有配置 DEEPSEEK_API_KEY…」配置提示，聊天历史正常保留，页面不崩溃
 - Agent：无 Key 提示正确；4 个分析工具对真实数据返回正确，未知工具返回错误；真实 DeepSeek 联调已于 2026-12-25 在 Barbara 本机成功（见文末）
-- MATLAB：2026-12-24 在 Barbara 的 Windows 电脑 MATLAB R2025a 上实跑成功，读取 data/videos.csv 共 110 条，生成 3 张图（matlab_figures/matlab_play_distribution.png 播放分布、matlab_top10.png Top10、matlab_like_vs_play.png 点赞-播放散点），中文显示正常，日志 matlab_figures/matlab_run_log.txt。期间修复 run_and_save.m 的路径 bug：run() 会切到脚本目录，改用 mfilename 定位项目根、addpath 后调用 make_charts，并按图名保存有意义的文件名
+- 历史说明：MATLAB 图曾于 2026-12-24 实跑验证，后因评分不要求且与 Streamlit+Plotly 绘图重复，已于 2026-12-25 移除脚本与图片，绘图统一由 Plotly/matplotlib 承担。
 - 测试：tests/test_analysis.py 全部通过（含新增无 Key Agent 测试）；2026-12-24 收尾时重新运行 `python3 tests/test_analysis.py`，输出「全部测试通过 ✅」，退出码 0
 
 ## 剩余事项
@@ -22,7 +22,7 @@
 
 - 播放分布对数空图 bug 修复复验（2026-12-25）：Barbara 截图发现总览「播放量分布」开对数坐标后无柱形。原因：原代码先用 px.histogram 线性等宽分箱（24 箱、首箱 0–135万 含绝大多数视频），再把 x 轴切成 log，首箱从 0 开始被对数轴吞掉/裁剪，整图近空。修复：图表构建抽到 src/dashboard_charts.py，分布图改手动分箱后 Bar 绘制——对数模式按数量级区间分箱（0–100 / 100–300 / … / 1000万+，0 播放计入最低区间），线性模式等宽 24 箱；开关文案改为「播放分布用对数分箱」。验证：新增 tests/test_dashboard_charts.py 断言分布柱计数总和默认 110、筛腿 34（对数/线性均成立，对数分箱计数 [12,15,11,10,4,6,10,12,17,8,2,3] 总和 110）；部位热度/年份趋势/互动率/Top10/标题词频 figure data 均非空且 Top1=3247.5万；散点对数模式 108 点（2 条 0 播放剔除，页面加注说明）、线性 110 点；AppTest 默认/关对数/筛腿34/筛UP主/筛年份/空结果警告/数据表搜索排序/Top20/重置/Agent 预设问题无 Key 均无异常，KPI 不变；本地启动 HTTP 200；tests/test_analysis.py 与 tests/test_dashboard_charts.py 全部通过。本机无浏览器/Chrome（kaleido 亦需 Chrome），未生成截图，以 figure data 计数断言为据。
 
-- DeepSeek 真实联调（2026-12-25，Barbara 本机）：Key 只存 Barbara 电脑本地 `.env`，未进代码、报告与交付包（本项目目录无真实 `.env`）。仪表盘 Agent 标签页提问「哪个训练部位最热？」回答成功，表格数字与真实数据一致：有氧 8 条 / 5545.5 万、腿 34 条 / 2480.6 万、胸 33 条 / 1890.8 万，结论为有氧总播放最高但靠少数热门视频带动。至此爬虫→存储→分析→仪表盘→MATLAB→Agent 全链路均已实测。
+- DeepSeek 真实联调（2026-12-25，Barbara 本机）：Key 只存 Barbara 电脑本地 `.env`，未进代码、报告与交付包（本项目目录无真实 `.env`）。仪表盘 Agent 标签页提问「哪个训练部位最热？」回答成功，表格数字与真实数据一致：有氧 8 条 / 5545.5 万、腿 34 条 / 2480.6 万、胸 33 条 / 1890.8 万，结论为有氧总播放最高但靠少数热门视频带动。至此爬虫→存储→分析→Agent→Streamlit 仪表盘全链路均已实测。
   - 联调发现的问题：Agent 回答称「播放量前三名全是有氧视频，合计 7156 万」，与有氧总播放 5545.5 万矛盾。原因：部位分类为关键词单标签取首个命中（词典顺序腿在有氧之前），Top3 周六野「30分钟全程站立有氧燃脂操｜无跳跃 无深蹲…」因「深蹲」统计分类实为「腿」；而 `top_videos` 工具此前不返回分类，模型按标题自行推断部位，与统计口径冲突。
   - 修复（不改变分类口径与全部统计数字）：`src/agent.py` 的 `top_videos` 工具先 `analysis.add_body_part` 再排行，返回含 `body_part`（`analysis.top_videos` 同步带该列）；工具描述注明部位归属以 `body_part` 为准；系统提示新增约束——部位归属只能用工具返回的 `body_part`、不得按标题推断，引用数字必须来自工具结果，合计/占比等推导说法先核对与分组总和一致。其余工具核对：`body_part_stats` 本就带部位，`title_keywords`/`data_summary`/`crawl_videos` 不返回单条视频、无需补。
   - 复验（无真实 Key）：新增回归测试 `test_top_videos_tool_body_part_consistent`，断言 `top_videos` 工具结果每条含 `body_part`、Top1 分类与统计一致（有氧，32475126），且排行按 `body_part` 合计不超过各分组总播放；`tests/test_analysis.py` 与 `tests/test_dashboard_charts.py` 全部通过；无 Key 时仍返回「还没有配置 DEEPSEEK_API_KEY…」提示。修复后建议在 Barbara 本机再问一次 Agent 确认表述口径（不影响已完成的联调结论）。

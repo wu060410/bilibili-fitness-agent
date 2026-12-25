@@ -1,4 +1,4 @@
-"""Python 绘图（网页内嵌用）；MATLAB 版见 matlab/make_charts.m。"""
+"""Python 绘图（matplotlib 离线图）；交互图表见 src/dashboard_charts.py。"""
 from __future__ import annotations
 
 import matplotlib

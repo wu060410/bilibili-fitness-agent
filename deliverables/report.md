@@ -5,7 +5,7 @@
 
 ## 1. 背景与目标
 
-短视频平台上健身跟练内容增长迅速。本课题用 Python 爬取 B 站公开搜索接口中的健身视频元数据，做部位热度、播放量排行、标题词频等分析，并在此基础上构建一个可调用工具的 DeepSeek Agent（function calling），最后用 Streamlit 做交互式数据仪表盘、MATLAB 脚本做离线出图，形成「爬虫 → 存储 → 分析 → Agent → 展示」的完整链路。
+短视频平台上健身跟练内容增长迅速。本课题用 Python 爬取 B 站公开搜索接口中的健身视频元数据，做部位热度、播放量排行、标题词频等分析，并在此基础上构建一个可调用工具的 DeepSeek Agent（function calling），最后用 Streamlit + Plotly 做交互式数据仪表盘，形成「爬虫 → 存储 → 分析 → Agent → Streamlit 仪表盘」的完整链路。
 
 ## 2. 系统架构
 
@@ -16,7 +16,6 @@
 | 分析层 | `src/analysis.py` | 部位关键词分类、部位热度、播放排行、标题词频（jieba）、互动率、发布年份分布 |
 | Agent 层 | `src/agent.py` | DeepSeek（OpenAI 兼容格式）function calling 工具循环，5 个工具 |
 | 展示层 | `app.py` / `src/charts.py` | Streamlit 交互式仪表盘（筛选联动 + Plotly 图表 + Agent 标签页）；matplotlib 离线图表 |
-| 离线出图 | `matlab/make_charts.m` / `matlab/run_and_save.m` | MATLAB 读 CSV 绘制并保存播放分布、Top10、点赞-播放散点（已在 MATLAB R2025a 实跑验证） |
 
 ## 3. 爬虫方法与合规
 
@@ -38,15 +37,6 @@
 
 `app.py` 为浅色活力健身风交互式仪表盘（暖白底 + 活力橙/珊瑚粉/青绿 accent，渐变标题横幅、圆角 KPI 卡片 hover 上浮、胶囊标签页选中态渐变、部位固定颜色映射；选浅色是为答辩投影清晰）：侧边栏可按训练部位、UP 主、发布年份、播放量区间筛选，全部 KPI（视频数、总播放、平均播放、**中位播放**、最活跃 UP 主）、图表与数据表随筛选联动，并显示筛选后条数，空结果有友好提示。页面分六个标签页：总览（部位热度、播放量分布可切对数分箱、发布年份趋势）、部位分析（部位统计表、互动率中位数、点赞-播放散点，悬停显示标题与 UP 主）、Top 视频（条数可调的排行图与带原视频链接的表）、标题词频（Top 20 交互柱状图）、数据表（标题/UP 主搜索、多字段排序、中文列名、播放/点赞格式化、点击跳转 B 站原视频）、Agent（预设问题按钮 + 对话历史，提问自动附带当前筛选上下文；无 Key 时显示配置提示而非报错）。样本局限在报告中说明（110 条关键词采样、部位分布受采样影响、不可外推全站），仪表盘页面不重复提示。
 
-### MATLAB 出图（已实跑验证）
-
-2026-12-24 在 MATLAB R2025a 上实跑 `matlab/run_and_save.m`：读取 `data/videos.csv` 共 110 条，成功生成 3 张图，中文标题与坐标轴显示正常，运行日志见 `matlab_figures/matlab_run_log.txt`。三张图与 Python 分析结论一致：绝大多数视频播放量集中在低位、少数爆款拉高总量，点赞量随播放量增长但头部视频的点赞/播放比并不更高。
-
-![MATLAB 播放量分布直方图](matlab_figures/matlab_play_distribution.png)
-
-![MATLAB 播放量 Top10（按 UP 主标注）](matlab_figures/matlab_top10.png)
-
-![MATLAB 点赞量 vs 播放量散点图](matlab_figures/matlab_like_vs_play.png)
 
 ## 5. Agent 设计
 
@@ -61,7 +51,7 @@
 2. 分类方法：关键词词典单标签分类会误判（如「丰胸运动」归入胸类）；可升级为多标签或文本分类模型。
 3. 接口稳定性：公开搜索接口可能变更或触发风控（本次已遇到 412）；代码已做限流即停与部分数据保留，演示时可回退示例数据，但报告结论只应基于真实数据。
 4. 时间维度：综合排序偏近期，播放量又随时间累积，两者叠加使「热度」解释需谨慎；可引入播放量/发布天数做归一化。
-5. Agent 口径一致性（联调发现并已修复）：2026-12-25 真实联调中，Agent 曾按标题把播放量前三都归为有氧、称合计 7156 万，超过有氧总播放 5545.5 万——因为分类是关键词单标签取首个命中，Top3（周六野站立有氧操，标题含「无深蹲」）统计分类实为「腿」。修复：`top_videos` 工具返回每条视频的 `body_part` 统计分类，系统提示约束部位归属只能用 `body_part`、不得按标题推断，合计类说法须先与分组总和核对；分类口径与全部统计数字不变，并新增回归测试断言排行按 `body_part` 合计不超过分组总播放。MATLAB 出图已于 2026-12-24 在 MATLAB R2025a 上实跑验证（110 条、3 张图，见第 4 节）。
+5. Agent 口径一致性（联调发现并已修复）：2026-12-25 真实联调中，Agent 曾按标题把播放量前三都归为有氧、称合计 7156 万，超过有氧总播放 5545.5 万——因为分类是关键词单标签取首个命中，Top3（周六野站立有氧操，标题含「无深蹲」）统计分类实为「腿」。修复：`top_videos` 工具返回每条视频的 `body_part` 统计分类，系统提示约束部位归属只能用 `body_part`、不得按标题推断，合计类说法须先与分组总和核对；分类口径与全部统计数字不变，并新增回归测试断言排行按 `body_part` 合计不超过分组总播放。
 
 ## 7. 运行方式
 
@@ -81,20 +71,13 @@ streamlit run app.py   # 在仪表盘「🤖 Agent」标签页提问，如「哪
 
 Key 只保存在本地 `.env`（已被 `.gitignore` 排除），不要写进代码、报告或提交到仓库；无 Key 时仪表盘与分析功能仍可运行，Agent 对话会给出配置提示。
 
-MATLAB 出图（已在 MATLAB R2025a 验证）：在 MATLAB 命令行窗口先 `cd` 到项目根目录，再运行：
-
-```matlab
-run('matlab/run_and_save.m')
-```
-
-脚本用 `mfilename` 定位项目根、读取 `data/videos.csv`，把 3 张图保存到 `deliverables/matlab_figures/`（`matlab_play_distribution.png`、`matlab_top10.png`、`matlab_like_vs_play.png`）并写运行日志。
 
 ## 8. 交付清单
 
-- 代码：`src/`（crawler/storage/analysis/charts/agent）、`app.py`、`matlab/make_charts.m`、`matlab/run_and_save.m`、`tests/`
+- 代码：`src/`（crawler/storage/refresh/analysis/charts/dashboard_charts/agent）、`app.py`、`tests/`
 - 真实数据：`data/videos.csv`、`data/videos.db`（110 条）、`data/crawl_log.json`
-- 分析产出：`deliverables/` 下 Python 图 4 张（`figures/`）、MATLAB 图 3 张（`matlab_figures/`，含运行日志）、4 份统计 CSV、`analysis_summary.json`、本报告与 `VERIFICATION.md`
-- 剩余事项：无联调剩余项。爬虫、存储、分析、Streamlit、MATLAB、DeepSeek Agent 真实联调、测试均已实测通过；正式提交前按学校模板调整报告格式并补个人信息。
+- 分析产出：`deliverables/` 下 Python 图 4 张（`figures/`）、4 份统计 CSV、`analysis_summary.json`、本报告与 `VERIFICATION.md`
+- 剩余事项：无联调剩余项。爬虫、存储、分析、Streamlit 仪表盘、DeepSeek Agent 真实联调、测试均已实测通过；正式提交前按学校模板调整报告格式并补个人信息。
 
 **在线仪表盘**：https://bilibili-fitness.streamlit.app/ （Streamlit Community Cloud 部署，代码仓库 https://github.com/wu060410/bilibili-fitness-agent ；云端 Key 与 Agent 访问密码放 Streamlit Secrets，仪表盘筛选/图表/数据表可直接阅览，Agent 需输入访问密码解锁（每会话最多 10 次提问，密码只告诉老师）；本地演示不设密码、不限次数。免费版闲置会休眠，打开后等待唤醒即可。）
 
