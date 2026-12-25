@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import hmac
 import os
 
 import pandas as pd
@@ -12,6 +13,33 @@ import streamlit as st
 
 from src import analysis, dashboard_charts, storage
 from src.agent import chat
+
+
+# ---------- Secrets 桥接（Streamlit Cloud） ----------
+def _get_secret(name: str):
+    """读取 st.secrets，本地无 secrets.toml 时返回 None，不报错。"""
+    try:
+        value = st.secrets.get(name)
+    except Exception:
+        return None
+    return value if value else None
+
+
+# 云端 Key 放 Streamlit Secrets，桥接到环境变量供 src/agent.py 读取；绝不打印/显示
+if not os.getenv("DEEPSEEK_API_KEY"):
+    _secret_key = _get_secret("DEEPSEEK_API_KEY")
+    if _secret_key:
+        os.environ["DEEPSEEK_API_KEY"] = str(_secret_key)
+if not os.getenv("DEEPSEEK_MODEL"):
+    _secret_model = _get_secret("DEEPSEEK_MODEL")
+    if _secret_model:
+        os.environ["DEEPSEEK_MODEL"] = str(_secret_model)
+
+# Agent 访问密码：优先 Secrets，其次环境变量；未配置则本地模式直接可用
+AGENT_ACCESS_PASSWORD = _get_secret("AGENT_ACCESS_PASSWORD") or os.getenv(
+    "AGENT_ACCESS_PASSWORD"
+)
+AGENT_QUESTION_LIMIT = 10
 
 st.set_page_config(
     page_title="B 站健身视频分析仪表盘",
@@ -154,7 +182,6 @@ st.markdown(
         <span class="chip">🕷️ 爬虫采集</span>
         <span class="chip">📊 交互筛选</span>
         <span class="chip">🤖 DeepSeek Agent</span>
-        <span class="chip">💪 小肌陪练</span>
       </div>
     </div>
     """,
@@ -362,47 +389,96 @@ with tab_agent:
         "Agent 可调用爬取与分析工具回答问题；提问时会自动附带当前筛选上下文"
         f"（部位：{'、'.join(selected_parts) or '无'}；筛选后 {len(df)} 条）。"
     )
-    if not os.getenv("DEEPSEEK_API_KEY"):
-        st.info(
-            "尚未配置 DeepSeek API Key：复制 `.env.example` 为 `.env`，"
-            "填入你本人的 `DEEPSEEK_API_KEY` 后重启即可对话。"
-            "无 Key 时仪表盘的筛选、图表与数据表仍可正常使用。"
+
+    agent_unlocked = True
+    if AGENT_ACCESS_PASSWORD:
+        agent_unlocked = bool(st.session_state.get("agent_unlocked"))
+        if not agent_unlocked:
+            st.info(
+                "🔒 Agent 已加密码保护：请输入访问密码解锁后提问"
+                f"（每会话最多 {AGENT_QUESTION_LIMIT} 次）。仪表盘其他功能可直接使用。"
+            )
+            entered_password = st.text_input(
+                "访问密码", type="password", key="agent_password_input"
+            )
+            if st.button("解锁 Agent", key="agent_unlock_button"):
+                if hmac.compare_digest(
+                    entered_password or "", str(AGENT_ACCESS_PASSWORD)
+                ):
+                    st.session_state.agent_unlocked = True
+                    st.rerun()
+                else:
+                    st.error("密码不正确，请重试。")
+    else:
+        st.caption(
+            "本地模式：未设置 Agent 访问密码，可直接提问。"
+            "云端部署建议在 Secrets 设置 AGENT_ACCESS_PASSWORD 给 Agent 加密码门。"
         )
 
-    if "history" not in st.session_state:
-        st.session_state.history = []
+    if agent_unlocked:
+        if not os.getenv("DEEPSEEK_API_KEY"):
+            st.info(
+                "尚未配置 DeepSeek API Key：本地复制 `.env.example` 为 `.env` 填入 Key 后重启；"
+                "云端在 Streamlit Secrets 填入 `DEEPSEEK_API_KEY`。"
+                "无 Key 时仪表盘的筛选、图表与数据表仍可正常使用。"
+            )
 
-    preset_questions = [
-        "哪个训练部位最热？",
-        "播放量最高的视频有什么特点？",
-        "标题里最常出现哪些关键词？",
-        "帮我爬一下练腿的视频再分析",
-    ]
-    preset_cols = st.columns(len(preset_questions))
-    clicked_question = None
-    for col, preset in zip(preset_cols, preset_questions):
-        if col.button(preset, width="stretch"):
-            clicked_question = preset
+        if "history" not in st.session_state:
+            st.session_state.history = []
+        if "agent_question_count" not in st.session_state:
+            st.session_state.agent_question_count = 0
 
-    for item in st.session_state.history:
-        with st.chat_message(item["role"]):
-            st.write(item["content"])
-
-    question = st.chat_input("向 Agent 提问……") or clicked_question
-    if question:
-        context = (
-            f"\n\n[当前仪表盘筛选上下文：部位={','.join(selected_parts)}；"
-            f"UP主={','.join(selected_authors) if selected_authors else '全部'}；"
-            f"年份={year_range}；播放量区间={play_min_wan}-{play_max_wan}万；"
-            f"筛选后视频数={len(df)}。请结合此上下文回答，数字以工具返回为准。]"
+        limit_reached = bool(AGENT_ACCESS_PASSWORD) and (
+            st.session_state.agent_question_count >= AGENT_QUESTION_LIMIT
         )
-        with st.chat_message("user"):
-            st.write(question)
-        with st.chat_message("assistant"):
-            with st.spinner("Agent 思考中（可能正在爬取/分析数据）……"):
-                answer = chat(question + context, st.session_state.history)
-            st.write(answer)
-        st.session_state.history += [
-            {"role": "user", "content": question},
-            {"role": "assistant", "content": answer},
+        if AGENT_ACCESS_PASSWORD:
+            st.caption(
+                f"本会话已提问 {st.session_state.agent_question_count}"
+                f" / {AGENT_QUESTION_LIMIT} 次。"
+            )
+            if limit_reached:
+                st.warning(
+                    "已达本会话提问上限，感谢体验；本地演示不限次数。"
+                )
+
+        preset_questions = [
+            "哪个训练部位最热？",
+            "播放量最高的视频有什么特点？",
+            "标题里最常出现哪些关键词？",
+            "帮我爬一下练腿的视频再分析",
         ]
+        preset_cols = st.columns(len(preset_questions))
+        clicked_question = None
+        for col, preset in zip(preset_cols, preset_questions):
+            if col.button(preset, width="stretch", disabled=limit_reached):
+                clicked_question = preset
+
+        for item in st.session_state.history:
+            with st.chat_message(item["role"]):
+                st.write(item["content"])
+
+        question = st.chat_input("向 Agent 提问……", disabled=limit_reached) or clicked_question
+        if question:
+            if AGENT_ACCESS_PASSWORD and (
+                st.session_state.agent_question_count >= AGENT_QUESTION_LIMIT
+            ):
+                st.warning("已达本会话提问上限，感谢体验；本地演示不限次数。")
+            else:
+                if AGENT_ACCESS_PASSWORD:
+                    st.session_state.agent_question_count += 1
+                context = (
+                    f"\n\n[当前仪表盘筛选上下文：部位={','.join(selected_parts)}；"
+                    f"UP主={','.join(selected_authors) if selected_authors else '全部'}；"
+                    f"年份={year_range}；播放量区间={play_min_wan}-{play_max_wan}万；"
+                    f"筛选后视频数={len(df)}。请结合此上下文回答，数字以工具返回为准。]"
+                )
+                with st.chat_message("user"):
+                    st.write(question)
+                with st.chat_message("assistant"):
+                    with st.spinner("Agent 思考中（可能正在爬取/分析数据）……"):
+                        answer = chat(question + context, st.session_state.history)
+                    st.write(answer)
+                st.session_state.history += [
+                    {"role": "user", "content": question},
+                    {"role": "assistant", "content": answer},
+                ]

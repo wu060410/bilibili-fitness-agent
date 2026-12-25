@@ -58,4 +58,15 @@ bilibili-fitness-agent/
 - 结果分析：部位热度、播放量分布、弹幕关键词，结合图表讨论
 - 问题与改进：接口变动、数据清洗、Agent 幻觉控制（工具结果为准）
 
-**在线仪表盘**：https://bilibili-fitness.streamlit.app/ （Streamlit Community Cloud 部署，代码仓库 https://github.com/wu060410/bilibili-fitness-agent ；云端未配置 DeepSeek Key，Agent 对话在本地填 Key 后演示，云端筛选/图表/数据表可直接阅览。免费版闲置会休眠，打开后等待唤醒即可。）
+**在线仪表盘**：https://bilibili-fitness.streamlit.app/ （Streamlit Community Cloud 部署，代码仓库 https://github.com/wu060410/bilibili-fitness-agent ；云端 Key 与 Agent 访问密码放 Streamlit Secrets，仪表盘筛选/图表/数据表可直接阅览，Agent 需输入访问密码解锁（每会话最多 10 次提问，密码只告诉老师）；本地演示不设密码、不限次数。免费版闲置会休眠，打开后等待唤醒即可。）
+
+### 云端 Agent 密码门（Streamlit Secrets）
+
+公开链接下 Agent 不直接开放：在 Streamlit Community Cloud 应用的 Settings → Secrets 中填入（占位符版，替换为真实值，不要写进代码/报告/仓库）：
+
+```toml
+DEEPSEEK_API_KEY = "sk-xxxx"
+AGENT_ACCESS_PASSWORD = "请设置一个访问密码"
+```
+
+仪表盘其他功能可直接阅览；Agent 标签页需输入访问密码解锁，密码用恒定时间比较校验，解锁状态只存当前会话，解锁后每会话最多提问 10 次（预设问题与自由输入都计数），达到上限后提示本地演示不限次数。访问密码只告诉老师，不要公开。本地运行时不设置 `AGENT_ACCESS_PASSWORD`（或在本地 `.env` 留空）即可直接提问、不限次数；本地也可设置该变量自测密码门。
