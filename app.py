@@ -60,7 +60,7 @@ st.markdown(
         background: linear-gradient(160deg, #fff7ed 0%, #fff1f2 45%, #ecfdf5 100%);
         color: #263238;
     }
-    .block-container { padding-top: 1.2rem; }
+    .block-container { padding-top: 3.8rem; }
     section[data-testid="stSidebar"] {
         background: linear-gradient(180deg, #ffffff 0%, #fff7ed 100%);
         border-right: 3px solid #ffd9c2;
