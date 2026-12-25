@@ -38,7 +38,7 @@ bilibili-fitness-agent/
 │   ├── analysis.py     # 数据分析（部位分类、统计、词频）
 │   ├── charts.py       # Python 绘图
 │   └── agent.py        # DeepSeek Agent（工具定义 + 工具调用循环）
-├── deliverables/       # 报告、验证记录、统计 CSV、Python 图
+├── deliverables/       # 统计 CSV 与 Python 图
 ├── data/
 │   ├── videos.csv / videos.db  # 2026-12-24 实测真实数据（110 条）
 │   └── sample_videos.csv       # 示例数据（演示回退）
