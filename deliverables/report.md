@@ -95,3 +95,5 @@ run('matlab/run_and_save.m')
 - 真实数据：`data/videos.csv`、`data/videos.db`（110 条）、`data/crawl_log.json`
 - 分析产出：`deliverables/` 下 Python 图 4 张（`figures/`）、MATLAB 图 3 张（`matlab_figures/`，含运行日志）、4 份统计 CSV、`analysis_summary.json`、本报告与 `VERIFICATION.md`
 - 剩余事项：无联调剩余项。爬虫、存储、分析、Streamlit、MATLAB、DeepSeek Agent 真实联调、测试均已实测通过；正式提交前按学校模板调整报告格式并补个人信息。
+
+**在线仪表盘**：https://bilibili-fitness.streamlit.app/ （Streamlit Community Cloud 部署，代码仓库 https://github.com/wu060410/bilibili-fitness-agent ；云端未配置 DeepSeek Key，Agent 对话在本地填 Key 后演示，云端筛选/图表/数据表可直接阅览。免费版闲置会休眠，打开后等待唤醒即可。）

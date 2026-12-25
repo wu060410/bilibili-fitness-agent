@@ -57,3 +57,5 @@ bilibili-fitness-agent/
 - Agent 原理：function calling 工具调用循环（模型决策 → 执行工具 → 回传结果 → 生成回答）
 - 结果分析：部位热度、播放量分布、弹幕关键词，结合图表讨论
 - 问题与改进：接口变动、数据清洗、Agent 幻觉控制（工具结果为准）
+
+**在线仪表盘**：https://bilibili-fitness.streamlit.app/ （Streamlit Community Cloud 部署，代码仓库 https://github.com/wu060410/bilibili-fitness-agent ；云端未配置 DeepSeek Key，Agent 对话在本地填 Key 后演示，云端筛选/图表/数据表可直接阅览。免费版闲置会休眠，打开后等待唤醒即可。）
