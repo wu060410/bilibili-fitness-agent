@@ -195,7 +195,7 @@ st.markdown(
 # ---------- 侧边栏筛选 ----------
 with st.sidebar:
     st.markdown('<div class="filter-group">🔄 数据更新</div>', unsafe_allow_html=True)
-    _last_update = storage.last_update_time()
+    _last_update = getattr(storage, "last_update_time", lambda: None)()
     if _last_update:
         st.caption(f"数据最后更新：{_last_update[:16].replace('T', ' ')}")
     _refresh_result = st.session_state.pop("refresh_result", None)
