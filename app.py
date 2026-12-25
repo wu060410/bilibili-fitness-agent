@@ -227,13 +227,6 @@ with st.sidebar:
             st.session_state.pop(key, None)
         st.rerun()
 
-    st.divider()
-    st.markdown(
-        "**数据来源与样本局限**\n\n"
-        "本仪表盘基于爬虫采集的 **110 条** B 站健身视频（关键词：健身 / 练腿 / 练胸），"
-        "部位由标题与简介关键词规则分类。样本量较小且部位分布受关键词采样影响"
-        "（如腿、胸占比较高），结论仅描述本样本，**不可外推为 B 站全站情况**。"
-    )
 
 df = df_all[df_all["body_part"].isin(selected_parts)]
 if selected_authors:
