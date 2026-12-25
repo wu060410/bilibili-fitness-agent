@@ -1,0 +1,28 @@
+{
+  "crawl_date": "2026-12-24",
+  "log": [
+    {
+      "keyword": "健身",
+      "pages": 2,
+      "rows": 34,
+      "status": "ok"
+    },
+    {
+      "keyword": "练腿",
+      "pages": 2,
+      "rows": 36,
+      "status": "ok"
+    },
+    {
+      "keyword": "腹肌训练",
+      "status": "HTTPError: 412 Client Error: Precondition Failed for url: https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=%E8%85%B9%E8%82%8C%E8%AE%AD%E7%BB%83&page=2&order=totalrank"
+    },
+    {
+      "keyword": "练胸",
+      "pages": 2,
+      "rows": 40,
+      "status": "ok"
+    }
+  ],
+  "unique_rows": 110
+}
